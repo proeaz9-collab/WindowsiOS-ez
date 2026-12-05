@@ -19,6 +19,7 @@ struct WindowsMedia: Codable, Equatable, Identifiable {
     let diagnostics: String?
 
     var savedChecksum: String? { sha256 ?? computedSHA256 }
+    var imageBuilds: String { Set(images.map(\.build)).sorted().map(String.init).joined(separator: ", ") }
 }
 
 struct WindowsMediaRepository: Sendable {

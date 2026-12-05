@@ -28,9 +28,9 @@ enum WindowsISO {
             defer { disc_file_close(loader) }
             try requireARM64Loader(loader)
             let bootImages = try readImages(image, paths: ["sources/boot.wim"])
-            try WindowsImageMetadata.requireBaseline(bootImages, media: "Windows PE")
+            try WindowsImageMetadata.requireSupportedARM64(bootImages, media: "Windows PE")
             let installImages = try readImages(image, paths: ["sources/install.wim", "sources/install.esd"])
-            try WindowsImageMetadata.requireBaseline(installImages, media: "Windows installation image")
+            try WindowsImageMetadata.requireSupportedARM64(installImages, media: "Windows installation image")
             return WindowsISOInspection(images: installImages, computedSHA256: hex,
                                         filesystem: String(cString: disc_filesystem(image)), diagnostics: detection)
         } catch {

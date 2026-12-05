@@ -169,7 +169,7 @@ final class MediaShelf {
             do {
                 let checksum = try WindowsDownload.normalizedChecksum(checksum)
                 _ = try await Task.detached(priority: .userInitiated) {
-                    try store.store(source: file, name: "Windows 11 24H2 ARM64", linking: true,
+                    try store.store(source: file, name: "Windows 11 ARM64", linking: true,
                                     checksum: checksum) { file in
                         try WindowsISO.inspect(file, expectedSHA256: checksum)
                     }
@@ -323,7 +323,7 @@ final class MediaShelf {
             }
             do {
                 _ = try await Task.detached(priority: .userInitiated) {
-                    try store.store(source: file, name: "Windows 11 24H2 ARM64", linking: true,
+                    try store.store(source: file, name: "Windows 11 ARM64", linking: true,
                                     id: download.id, checksum: download.checksum) { file in
                         try WindowsISO.inspect(file, expectedSHA256: download.checksum) { bytes, total in
                             Task { @MainActor in

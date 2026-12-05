@@ -22,9 +22,9 @@ struct MediaLibraryView: View {
                 TextField("Optional SHA-256 checksum", text: $checksum)
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
             } header: {
-                Text("Windows 11 24H2 ARM64")
+                Text("Windows 11 ARM64")
             } footer: {
-                Text("Choose build 26100. Microsoft’s current public download may be a newer version. If so, use a 24H2 ISO you already obtained.")
+                Text("Choose build 26100 for the recommended 24H2 baseline. Builds 26200 and 26300 are accepted for testing.")
             }
             ImportInboxSection(kinds: [.iso], disabled: shelf.busy) {
                 shelf.importISO(ImportSelection($0.url), checksum: checksum)
@@ -67,7 +67,7 @@ struct MediaLibraryView: View {
                 ForEach(shelf.items) { item in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.name).font(.headline)
-                        Text("ARM64 · Build 26100 · \(formattedBytes(Int64(item.bytes)))")
+                        Text("ARM64 · Build \(item.imageBuilds) · \(formattedBytes(Int64(item.bytes)))")
                             .foregroundStyle(.secondary).font(.subheadline)
                         if let filesystem = item.filesystem {
                             Text(filesystem).font(.caption).foregroundStyle(.secondary)
@@ -187,7 +187,7 @@ private struct DownloadStatusView: View {
             if let fraction = shelf.verificationFraction, fraction < 1 {
                 ProgressView("Checking ISO SHA-256…", value: fraction)
             } else {
-                ProgressView("Validating ISO and Windows 24H2 ARM64…")
+                ProgressView("Validating the Windows ARM64 ISO…")
             }
         }
         if job.phase != .verifying && shelf.completedISO == nil {

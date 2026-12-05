@@ -72,7 +72,7 @@ enum VMFoundationTests {
     static func imageMetadata() throws {
         let good = syntheticWIM(architecture: 12, build: 26100)
         let images = try parse(good)
-        try WindowsImageMetadata.requireBaseline(images, media: "Fixture")
+        try WindowsImageMetadata.requireSupportedARM64(images, media: "Fixture")
         precondition(images == [WindowsImage(name: "Windows 11 Pro", index: 1, architecture: 12, build: 26100)])
         let localized = [WindowsImage(name: "Édition familiale", index: 1, architecture: 12, build: 26100, editionID: "Core"),
                          WindowsImage(name: "Professionnel", index: 6, architecture: 12, build: 26100, editionID: "Professional")]
@@ -81,9 +81,14 @@ enum VMFoundationTests {
         let ltscOnly = try WindowsImageMetadata.directImage(in: [localized[0]], requested: nil)
         precondition(automatic.index == 6 && override.index == 1 && ltscOnly.index == 1)
         try rejects { _ = try WindowsImageMetadata.directImage(in: localized, requested: 2) }
-        for (arch, build) in [(9, 26100), (12, 28000)] {
+        for build in [26200, 26300] {
+            let newer = try parse(syntheticWIM(architecture: 12, build: build))
+            let selected = try WindowsImageMetadata.directImage(in: newer, requested: 1)
+            precondition(selected.build == build)
+        }
+        for (arch, build) in [(9, 26100), (9, 26300), (12, 28000)] {
             let other = try parse(syntheticWIM(architecture: arch, build: build))
-            try rejects { try WindowsImageMetadata.requireBaseline(other, media: "Fixture") }
+            try rejects { try WindowsImageMetadata.requireSupportedARM64(other, media: "Fixture") }
             try rejects { _ = try WindowsImageMetadata.directImage(in: other, requested: nil) }
         }
         try rejects { _ = try parse(good.dropLast()) }

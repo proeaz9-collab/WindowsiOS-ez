@@ -21,3 +21,12 @@ In a later iPad run, Windows Setup extracted its files and reached **Finishing u
 After Graphical Setup continued to hang, the default switched to the upstream-style DISM and BCDBOOT workflow. All 31 host tests passed with genuine LTSC media and the large streaming fixture. The direct WinPE tool and launcher checks also passed on the retained filesystem and source ranges from the previously hashed genuine Consumer media. The app's image selection chose index 1 for IoT Enterprise LTSC Evaluation and index 3 for the tested Consumer ISO's Windows 11 Pro. Host tests also verified both GPT headers, partition types and refusal to arm after a wrong GUID or a write to the target. The current build has no physical-device DISM, BCDBOOT, ESD deployment or first-boot result.
 
 See [BUILDING.md](BUILDING.md), [TESTING.md](TESTING.md), [COMPATIBILITY.md](COMPATIBILITY.md) and [ROADMAP.md](ROADMAP.md).
+
+## Windows ARM64 build 26300 media
+
+The ISO validator and DISM image selection accept ARM64 builds 26100, 26200 and 26300. The Downloads screen displays the build read from the installation image. Build 26100 remains the baseline.
+
+- Linux host with Swift 6.2.3 and the pinned libudfread revision. The suite passed 23 tests and skipped 8. Synthetic UDF, Joliet and ISO9660 fixtures covered build 26300 with both 26300 and 26200 WinPE, the 26100 baseline, and rejection of x64 and unsupported builds. The checksum mismatch test still exits before ISO inspection.
+- Xcode and IPA build. Pending.
+- iOS Simulator. Pending.
+- Physical iPad. Import of the reported ISO, WinPE boot, DISM and first Windows startup are pending.

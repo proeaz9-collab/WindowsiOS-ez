@@ -92,15 +92,20 @@ class SwiftFoundationTests(unittest.TestCase):
             work = Path(workspace)
             binary = self.compile_iso_inspector(work)
             for format, options in [("UDF", ["-udf"]), ("Joliet", ["-J"]), ("ISO9660", [])]:
-                for machine, build, valid in [(0xAA64, 26100, True), (0x8664, 26100, False), (0xAA64, 28000, False)]:
-                    with self.subTest(format=format, machine=machine, build=build):
-                        iso = self.make_iso_fixture(work, machine, build, options)
+                cases = [(0xAA64, 26100, 26100, True), (0xAA64, 26200, 26200, True),
+                         (0xAA64, 26300, 26300, True), (0xAA64, 26300, 26200, True),
+                         (0x8664, 26300, 26200, False), (0xAA64, 28000, 26200, False),
+                         (0xAA64, 26300, 28000, False)]
+                for machine, build, boot_build, valid in cases:
+                    with self.subTest(format=format, machine=machine, build=build, boot_build=boot_build):
+                        iso = self.make_iso_fixture(work, machine, build, options, boot_build=boot_build)
                         checksum = hashlib.sha256(iso.read_bytes()).hexdigest()
                         result = subprocess.run([binary, iso, checksum], capture_output=True)
                         self.assertIn(f"Selected {format}".encode(), result.stdout)
                         if valid:
                             self.assertEqual(result.returncode, 0, result.stdout.decode())
-                            self.assertIn(b"Pro:12:26100", result.stdout)
+                            self.assertIn(f"Pro:12:{build}".encode(), result.stdout)
+                            self.assertIn(b"Default DISM index 1", result.stdout)
                         else:
                             self.assertEqual(result.returncode, 2)
             hybrid = self.make_iso_fixture(work, 0xAA64, 26100, ["-udf", "-J"])
@@ -176,7 +181,7 @@ class SwiftFoundationTests(unittest.TestCase):
             with iso.open("rb") as file:
                 self.assertEqual(hashlib.file_digest(file, "sha256").hexdigest(), expected)
 
-    def make_iso_fixture(self, work, machine, build, options):
+    def make_iso_fixture(self, work, machine, build, options, *, boot_build=None):
         root = work / "files"
         (root / "EFI/Boot").mkdir(parents=True, exist_ok=True)
         (root / "Sources").mkdir(exist_ok=True)
@@ -189,13 +194,14 @@ class SwiftFoundationTests(unittest.TestCase):
         struct.pack_into("<H", loader, 68, machine)
         (root / "EFI/Boot/BOOTAA64.EFI").write_bytes(loader)
 
-        xml = f"""<WIM><IMAGE INDEX="1"><NAME>Pro</NAME><WINDOWS><ARCH>12</ARCH><VERSION><BUILD>{build}</BUILD></VERSION></WINDOWS></IMAGE></WIM>""".encode("utf-16")
-        header = bytearray(208)
-        header[:8] = b"MSWIM\0\0\0"
-        struct.pack_into("<I", header, 8, len(header))
-        struct.pack_into("<HHI", header, 40, 1, 1, 1)
-        struct.pack_into("<QQQ", header, 72, len(xml), len(header), len(xml))
-        for name in ("boot.wim", "install.wim"):
+        for name, image_build in (("boot.wim", boot_build if boot_build is not None else build),
+                                  ("install.wim", build)):
+            xml = f"""<WIM><IMAGE INDEX="1"><NAME>Pro</NAME><WINDOWS><ARCH>12</ARCH><VERSION><BUILD>{image_build}</BUILD></VERSION></WINDOWS></IMAGE></WIM>""".encode("utf-16")
+            header = bytearray(208)
+            header[:8] = b"MSWIM\0\0\0"
+            struct.pack_into("<I", header, 8, len(header))
+            struct.pack_into("<HHI", header, 40, 1, 1, 1)
+            struct.pack_into("<QQQ", header, 72, len(xml), len(header), len(xml))
             (root / "Sources" / name).write_bytes(header + xml)
 
         iso = work / f"{machine}-{build}.iso"

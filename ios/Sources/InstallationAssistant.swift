@@ -397,7 +397,7 @@ struct InstallationAssistant: View {
             return
         }
         guard let media = draft.mediaID, let source = selectedMedia else {
-            error = "Select a verified Windows 11 24H2 ARM64 ISO."
+            error = "Select a verified Windows 11 ARM64 ISO."
             if draft.stage == .preparing { draft.stage = .media }
             return
         }

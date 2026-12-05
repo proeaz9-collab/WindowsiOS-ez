@@ -17,7 +17,7 @@ struct WindowsDownload: Codable, Equatable {
     init(url: URL, checksum: String?) throws {
         guard url.scheme?.lowercased() == "https", url.host?.isEmpty == false,
               url.user == nil, url.password == nil else {
-            throw VMError.message("Enter a direct HTTPS link to Windows 11 24H2 ARM64 media.")
+            throw VMError.message("Enter a direct HTTPS link to Windows 11 ARM64 media.")
         }
         id = UUID()
         source = url
