@@ -27,6 +27,7 @@ See [BUILDING.md](BUILDING.md), [TESTING.md](TESTING.md), [COMPATIBILITY.md](COM
 The ISO validator and DISM image selection accept ARM64 builds 26100, 26200 and 26300. The Downloads screen displays the build read from the installation image. Build 26100 remains the baseline.
 
 - Linux host with Swift 6.2.3 and the pinned libudfread revision. The suite passed 23 tests and skipped 8. Synthetic UDF, Joliet and ISO9660 fixtures covered build 26300 with both 26300 and 26200 WinPE, the 26100 baseline, and rejection of x64 and unsupported builds. The checksum mismatch test still exits before ISO inspection.
-- Xcode and IPA build. Pending.
+- Xcode 27.2 and IPA verification completed in [GitHub Actions run 47560170545](https://github.com/proeaz9-collab/WindowsiOS-ez/actions/runs/47560170545). The run uploaded the unsigned IPA, signing entitlements and checksums.
+- A separate Linux host check hashed and inspected a sparse 6 GiB synthetic UDF ISO, selected the ARM64 build 26300 image for DISM and accepted its build 26200 WinPE. This exercised local validation after transfer.
 - iOS Simulator. Pending.
 - Physical iPad. Import of the reported ISO, WinPE boot, DISM and first Windows startup are pending.
