@@ -37,3 +37,7 @@ The ISO validator and DISM image selection accept ARM64 builds 26100, 26200 and 
 Download progress is coalesced before UI updates and periodically checkpointed across relaunches. Downloads that finish in the background are staged durably. ISO verification starts when the app is active. Download progress details report the phase and byte counts without the source URL. A physical iPad run and the crash log are needed to identify the reported exit during a 5.29 GB transfer.
 
 The Linux host suite passed 23 tests and skipped 8. The progress checkpoint test persisted a 5,290,000,000-byte transfer across a property-list round trip. Xcode 27.2 built and verified the unsigned IPA in [GitHub Actions run 47562056277](https://github.com/proeaz9-collab/WindowsiOS-ez/actions/runs/47562056277). Device validation of the download recovery is pending.
+
+## ISO import from Files
+
+Picker imports try an APFS clone before reserving space for a byte-for-byte copy. A clone gives validation a private snapshot without reading the entire ISO into the importer. For other files, the copy streams through one-mebibyte chunks and drains each chunk's Foundation autorelease pool on Apple platforms. Both routes validate the stored length and the existing ISO checks before publishing. Retesting the Chrome-to-Files import on a physical iPad is pending.

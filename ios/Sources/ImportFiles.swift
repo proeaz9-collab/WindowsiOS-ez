@@ -70,13 +70,26 @@ enum ImportCopy {
         var copied: UInt64 = 0
         var lastUpdate = Date.distantPast
         progress?(0, total)
-        while let data = try input.read(upToCount: 1 << 20), !data.isEmpty {
-            try Task.checkCancellation()
-            guard UInt64(data.count) <= total - copied else {
+        func copyChunk(remaining: UInt64) throws -> UInt64 {
+            guard let data = try input.read(upToCount: 1 << 20), !data.isEmpty else { return 0 }
+            let count = UInt64(data.count)
+            guard count <= remaining else {
                 throw VMError.message("The source grew while it was being copied. Try again after it finishes saving.")
             }
             try output.write(contentsOf: data)
-            copied += UInt64(data.count)
+            return count
+        }
+        while true {
+            try Task.checkCancellation()
+            let count: UInt64
+            #if canImport(ObjectiveC)
+            // Foundation can autorelease the objects backing each read and write.
+            count = try autoreleasepool { try copyChunk(remaining: total - copied) }
+            #else
+            count = try copyChunk(remaining: total - copied)
+            #endif
+            guard count > 0 else { break }
+            copied += count
             let now = Date()
             if now.timeIntervalSince(lastUpdate) >= 0.2 {
                 lastUpdate = now

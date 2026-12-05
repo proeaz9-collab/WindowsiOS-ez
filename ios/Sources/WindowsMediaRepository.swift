@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import Foundation
+#if os(iOS)
+import Darwin
+#endif
 
 struct WindowsISOInspection: Sendable {
     let images: [WindowsImage]
@@ -70,12 +73,6 @@ struct WindowsMediaRepository: Sendable {
             return existing
         }
         let bytes = try regularFileSize(source)
-        if !linking {
-            let free = try root.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
-            if let free, free >= 0, UInt64(free) < bytes {
-                throw VMError.message("Free enough storage for a \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) copy of this ISO.")
-            }
-        }
         let stage = root.appendingPathComponent(".staging-\(UUID().uuidString)")
         try fm.createDirectory(at: stage, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: stage) }
@@ -83,7 +80,10 @@ struct WindowsMediaRepository: Sendable {
         if linking {
             try fm.linkItem(at: source, to: iso)
         } else {
-            try ImportCopy.file(source, to: iso, progress: copyProgress)
+            try copyISO(source, to: iso, bytes: bytes, progress: copyProgress)
+        }
+        guard try regularFileSize(iso) == bytes else {
+            throw VMError.message("The ISO changed while it was being imported. Wait until it finishes saving and try again.")
         }
         let inspection = try inspect(iso)
         let item = WindowsMedia(id: id, name: name, bytes: bytes, images: inspection.images,
@@ -92,5 +92,28 @@ struct WindowsMediaRepository: Sendable {
         try PropertyListEncoder().encode(item).write(to: stage.appendingPathComponent("Media.plist"), options: .atomic)
         try fm.moveItem(at: stage, to: target)
         return item
+    }
+
+    private func copyISO(_ source: URL, to destination: URL, bytes: UInt64,
+                         progress: (@Sendable (UInt64, UInt64) -> Void)?) throws {
+        try Task.checkCancellation()
+        #if os(iOS)
+        let cloned = source.withUnsafeFileSystemRepresentation { input in
+            destination.withUnsafeFileSystemRepresentation { output in
+                guard let input, let output else { return false }
+                return clonefile(input, output, UInt32(CLONE_NOFOLLOW)) == 0
+            }
+        }
+        if cloned {
+            progress?(bytes, bytes)
+            return
+        }
+        #endif
+        let free = try root.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
+        if let free, free >= 0, UInt64(free) < bytes {
+            let size = ByteCountFormatter.string(fromByteCount: Int64(clamping: bytes), countStyle: .file)
+            throw VMError.message("Free enough storage for a \(size) copy of this ISO.")
+        }
+        try ImportCopy.file(source, to: destination, progress: progress)
     }
 }

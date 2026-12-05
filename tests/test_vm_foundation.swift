@@ -225,6 +225,16 @@ enum VMFoundationTests {
             try media.remove(first)
             let removed = try media.list()
             precondition(removed.isEmpty && FileManager.default.fileExists(atPath: source.path))
+
+            let imported = try media.store(source: source, name: "Files import", linking: false, checksum: nil) { file in
+                let copied = try Data(contentsOf: file)
+                precondition(copied == Data([1, 2, 3]))
+                return WindowsISOInspection(images: first.images, computedSHA256: String(repeating: "a", count: 64),
+                                            filesystem: "UDF", diagnostics: "Selected UDF.")
+            }
+            try Data([4, 5, 6]).write(to: source)
+            let privateCopy = try Data(contentsOf: media.isoURL(for: imported.id))
+            precondition(privateCopy == Data([1, 2, 3]))
         }
     }
 
