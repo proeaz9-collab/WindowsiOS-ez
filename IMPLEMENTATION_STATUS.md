@@ -41,3 +41,5 @@ The Linux host suite passed 23 tests and skipped 8. The progress checkpoint test
 ## ISO import from Files
 
 Picker imports try an APFS clone before reserving space for a byte-for-byte copy. A clone gives validation a private snapshot without reading the entire ISO into the importer. For other files, the copy streams through one-mebibyte chunks and drains each chunk's Foundation autorelease pool on Apple platforms. Both routes validate the stored length and the existing ISO checks before publishing. Retesting the Chrome-to-Files import on a physical iPad is pending.
+
+The Linux host suite passed 23 tests and skipped 8. A separate fallback-copy check copied a one-gibibyte file byte for byte with a peak process RSS of 19,844 KiB on Linux. Xcode 27.2 built and verified the unsigned device IPA in [GitHub Actions run 47563200171](https://github.com/proeaz9-collab/WindowsiOS-ez/actions/runs/47563200171). The APFS clone and the reported Chrome import still need physical iPad validation.
