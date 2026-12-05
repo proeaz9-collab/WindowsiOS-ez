@@ -30,6 +30,7 @@ struct WindowsiOSApp: App {
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .active {
                         viewModel.onAppBecameActive()
+                        MediaShelf.shared.resumePendingVerification()
                     } else if newPhase == .background {
                         viewModel.cancelClipboardTyping()
                         WinIOSBridge.shared.flushDisks()

@@ -30,7 +30,7 @@ final class MediaShelf {
 
     @ObservationIgnored private var activeTask: URLSessionDownloadTask?
     @ObservationIgnored private var backgroundCompletion: (() -> Void)?
-    @ObservationIgnored private var lastSample: (date: Date, bytes: Int64)?
+    @ObservationIgnored private var lastSample: (uptime: TimeInterval, bytes: Int64)?
     @ObservationIgnored private lazy var session = makeSession()
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var validatingToken: UUID?
@@ -284,13 +284,16 @@ final class MediaShelf {
     }
 
     fileprivate func updateProgress(token: UUID, written: Int64, expected: Int64) {
-        guard let job, job.token == token, job.phase == .transferring else { return }
-        let now = Date()
-        if let lastSample, now.timeIntervalSince(lastSample.date) < 0.25 { return }
-        if let lastSample, written >= lastSample.bytes {
-            speed = Double(written - lastSample.bytes) / now.timeIntervalSince(lastSample.date)
+        guard var job, job.token == token, job.phase == .transferring else { return }
+        let uptime = ProcessInfo.processInfo.systemUptime
+        if job.recordProgress(written: written, expected: expected) { save(job) }
+        if let lastSample {
+            let elapsed = uptime - lastSample.uptime
+            if written >= lastSample.bytes && elapsed >= 0.25 {
+                speed = Double(written - lastSample.bytes) / elapsed
+            }
         }
-        lastSample = (now, written)
+        lastSample = (uptime, written)
         writtenBytes = written
         expectedBytes = expected
     }
@@ -302,18 +305,29 @@ final class MediaShelf {
         save(job)
     }
 
+    func resumePendingVerification() {
+        guard !restoring, let job, job.phase == .verifying else { return }
+        let received = Self.temporaryISO(for: job.token, in: Self.workspace)
+        if FileManager.default.fileExists(atPath: received.path) {
+            acceptDownload(token: job.token, at: received)
+        }
+    }
+
     fileprivate func acceptDownload(token: UUID, at file: URL) {
         guard var job, job.token == token else {
             refreshRecoveredISOs()
             return
         }
         guard validatingToken != token else { return }
+        // Persist the staged file before iPadOS ends the background download session.
+        if job.phase != .verifying {
+            job.didStageFile(token: token)
+            save(job)
+        }
+        activeTask = nil
+        guard UIApplication.shared.applicationState == .active else { return }
         validatingToken = token
         verificationFraction = nil
-        // A completed background download always takes precedence over a racing pause callback.
-        job.didStageFile(token: token)
-        save(job)
-        activeTask = nil
         let download = job
         let store = repository
         Task {
@@ -399,6 +413,8 @@ private final class MediaTransferDelegate: NSObject, URLSessionDownloadDelegate,
     let workspace: URL
     weak var shelf: MediaShelf?
     private var checkedCapacity: UUID?
+    private var progressToken: UUID?
+    private var lastProgressUptime: TimeInterval = 0
 
     init(workspace: URL, shelf: MediaShelf) {
         self.workspace = workspace
@@ -426,6 +442,12 @@ private final class MediaTransferDelegate: NSObject, URLSessionDownloadDelegate,
                 return
             }
         }
+        // The download delegate queue is serial. Coalesce updates before hopping to the UI.
+        let uptime = ProcessInfo.processInfo.systemUptime
+        let isComplete = totalBytesExpectedToWrite > 0 && totalBytesWritten >= totalBytesExpectedToWrite
+        guard progressToken != token || isComplete || uptime - lastProgressUptime >= 0.25 else { return }
+        progressToken = token
+        lastProgressUptime = uptime
         Task { @MainActor in
             shelf?.updateProgress(token: token, written: totalBytesWritten, expected: totalBytesExpectedToWrite)
         }

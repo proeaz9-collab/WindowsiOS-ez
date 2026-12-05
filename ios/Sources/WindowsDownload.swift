@@ -6,6 +6,11 @@ struct WindowsDownload: Codable, Equatable {
         case transferring, pausing, paused, verifying, failed
     }
 
+    struct Checkpoint: Codable, Equatable {
+        let written: Int64
+        let expected: Int64
+    }
+
     let id: UUID
     let source: URL
     var checksum: String?
@@ -13,6 +18,19 @@ struct WindowsDownload: Codable, Equatable {
     var phase: Phase
     var resumeData: Data?
     var failure: String?
+    var checkpoint: Checkpoint?
+
+    mutating func recordProgress(written: Int64, expected: Int64) -> Bool {
+        guard phase == .transferring, written >= 0 else { return false }
+        let sample = Checkpoint(written: written, expected: expected)
+        let interval: Int64 = 64 << 20
+        if let previous = checkpoint, sample == previous ||
+            (written / interval == previous.written / interval && expected == previous.expected && written != expected) {
+            return false
+        }
+        checkpoint = sample
+        return true
+    }
 
     init(url: URL, checksum: String?) throws {
         guard url.scheme?.lowercased() == "https", url.host?.isEmpty == false,
@@ -58,6 +76,7 @@ struct WindowsDownload: Codable, Equatable {
         token = UUID()
         phase = .transferring
         failure = nil
+        checkpoint = nil
     }
 
     mutating func didStageFile(token: UUID) {

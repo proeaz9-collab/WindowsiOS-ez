@@ -31,3 +31,7 @@ The ISO validator and DISM image selection accept ARM64 builds 26100, 26200 and 
 - A separate Linux host check hashed and inspected a sparse 6 GiB synthetic UDF ISO, selected the ARM64 build 26300 image for DISM and accepted its build 26200 WinPE. This exercised local validation after transfer.
 - iOS Simulator. Pending.
 - Physical iPad. Import of the reported ISO, WinPE boot, DISM and first Windows startup are pending.
+
+## Download recovery on iPad
+
+Download progress is coalesced before UI updates and periodically checkpointed across relaunches. Downloads that finish in the background are staged durably. ISO verification starts when the app is active. Download progress details report the phase and byte counts without the source URL. A physical iPad run and the crash log are needed to identify the reported exit during a 5.29 GB transfer.

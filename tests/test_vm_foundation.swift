@@ -51,13 +51,19 @@ enum VMFoundationTests {
         try rejects { _ = try WindowsDownload(url: URL(string: "http://example.test/sample.iso")!, checksum: nil) }
         try rejects { _ = try WindowsDownload(url: source, checksum: "invalid") }
         let original = job.token
+        let total: Int64 = 6 << 30
+        let written: Int64 = 5290000000
+        let recorded = job.recordProgress(written: written, expected: total)
+        let skipped = job.recordProgress(written: written + 1, expected: total)
+        precondition(recorded && !skipped && job.checkpoint?.written == written)
         job.pauseRequested()
         job.didPause(token: original, resumeData: Data([1, 2, 3]))
         let encoded = try PropertyListEncoder().encode(job)
         let restored = try PropertyListDecoder().decode(WindowsDownload.self, from: encoded)
         precondition(restored == job && job.phase == .paused)
+        precondition(restored.checkpoint?.written == written)
         job.prepareRetry()
-        precondition(job.token != original && job.phase == .transferring)
+        precondition(job.token != original && job.phase == .transferring && job.checkpoint == nil)
         job.didFail(token: original, description: "stale callback", resumeData: nil)
         precondition(job.phase == .transferring)
         job.didFail(token: job.token, description: "interrupted", resumeData: Data([4]))

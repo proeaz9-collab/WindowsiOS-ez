@@ -34,6 +34,12 @@ struct MediaLibraryView: View {
                     DownloadStatusView(shelf: shelf, job: job, checksum: checksum,
                                        export: { pickerRequest = DocumentPickerRequest(exporting: $0) },
                                        discard: { discard = ISOExport(url: $0) })
+                    if let checkpoint = job.checkpoint {
+                        let summary = "Download phase: \(job.phase.rawValue)\nBytes written: \(checkpoint.written)\nExpected bytes: \(checkpoint.expected)"
+                        ShareLink(item: summary) {
+                            Label("Share Download Progress Details", systemImage: "doc.text")
+                        }
+                    }
                 }
             }
             if !shelf.recoveredISOs.isEmpty {
@@ -156,7 +162,7 @@ private struct DownloadStatusView: View {
                 ProgressView("Downloading Windows ISO…")
                 LabeledContent("Downloaded", value: formattedBytes(shelf.writtenBytes))
             }
-            if shelf.speed > 0 { LabeledContent("Speed", value: "\(formattedBytes(Int64(shelf.speed)))/s") }
+            if shelf.speed > 0 && shelf.speed < Double(Int64.max) { LabeledContent("Speed", value: "\(formattedBytes(Int64(shelf.speed)))/s") }
             Button("Pause", systemImage: "pause") { shelf.pause() }
                 .disabled(shelf.restoring)
         case .pausing:
