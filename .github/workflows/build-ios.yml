@@ -37,6 +37,13 @@ jobs:
               brew install "$formula"
             fi
           done
+      - name: Test ARM64 translation and JIT cache flushes
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          ulimit -s 65520
+          make -j4 build/test_jit
+          build/test_jit
       - name: Build and verify the unsigned IPA
         run: /bin/bash scripts/build_unsigned_ipa.sh
       - uses: actions/upload-artifact@v4

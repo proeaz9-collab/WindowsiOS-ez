@@ -44,12 +44,16 @@ static NSString *const kFbShaderSource =
     id<MTLTexture> texture;
     uint32_t texW, texH;
     dispatch_source_t timer;
+    unsigned timerRate;
+    CFTimeInterval lastFrameTime;
     _Atomic(uint64_t) framesPresented;
     uint64_t lastHash;
     CGSize lastDrawableSize;
 }
 - (instancetype)initWithDisplay:(HvFbDisplay *)display;
 - (void)setTargetLayer:(CAMetalLayer *)newLayer;
+- (void)setTimerRate:(unsigned)rate;
+- (void)backOffWhenIdle;
 - (void)tick;
 @end
 
@@ -76,11 +80,28 @@ static NSString *const kFbShaderSource =
     return self;
 }
 
+// Call with the presenter lock held.
+- (void)setTimerRate:(unsigned)rate {
+    if (!timer || timerRate == rate) return;
+    timerRate = rate;
+    const uint64_t interval = NSEC_PER_SEC / rate;
+    dispatch_source_set_timer(timer, DISPATCH_TIME_NOW, interval, interval / 8);
+}
+
+- (void)backOffWhenIdle {
+#if TARGET_OS_IPHONE
+    if (timerRate > 30 && CACurrentMediaTime() - lastFrameTime >= 1.0) {
+        [self setTimerRate:30];
+    }
+#endif
+}
+
 - (void)setTargetLayer:(CAMetalLayer *)newLayer {
     os_unfair_lock_lock(&lock);
     layer = newLayer;
     lastHash = 0;
     lastDrawableSize = CGSizeZero;
+    lastFrameTime = CACurrentMediaTime();
     if (layer && device) {
         dispatch_block_t cfg = ^{
             newLayer.device = self->device;
@@ -93,12 +114,15 @@ static NSString *const kFbShaderSource =
         if (!timer) {
             dispatch_queue_t q = dispatch_queue_create("io.github.hazerbvisor.windowsios-ez.fbmetal", DISPATCH_QUEUE_SERIAL);
             timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, q);
-            dispatch_source_set_timer(timer, DISPATCH_TIME_NOW, NSEC_PER_SEC / 60, 2 * NSEC_PER_MSEC);
+            timerRate = 0;
+            [self setTimerRate:60];
             __weak HvFbMetalPresenter *weakSelf = self;
             dispatch_source_set_event_handler(timer, ^{
                 [weakSelf tick];
             });
             dispatch_resume(timer);
+        } else {
+            [self setTimerRate:60];
         }
     } else if (!layer && timer) {
         dispatch_source_cancel(timer);
@@ -125,7 +149,7 @@ static uint64_t quick_frame_hash(const uint8_t *px, uint32_t w, uint32_t h, uint
     @autoreleasepool {
         const uint8_t *px = NULL;
         uint32_t w = 0, h = 0, stride = 0;
-        if (hv_fb_display_get_frame(fb, &px, &w, &h, &stride) != 0) return;
+        const int hasFrame = hv_fb_display_get_frame(fb, &px, &w, &h, &stride) == 0;
 
         os_unfair_lock_lock(&lock);
         CAMetalLayer *curLayer = layer;
@@ -135,38 +159,48 @@ static uint64_t quick_frame_hash(const uint8_t *px, uint32_t w, uint32_t h, uint
         }
 
         CGSize dsize = curLayer.drawableSize;
-        if (dsize.width < 4 || dsize.height < 4) {
+        if (!hasFrame || dsize.width < 4 || dsize.height < 4) {
+            [self backOffWhenIdle];
             os_unfair_lock_unlock(&lock);
             return;
         }
 
         uint64_t hval = quick_frame_hash(px, w, h, stride);
-        BOOL sizeChanged = !CGSizeEqualToSize(dsize, lastDrawableSize);
-        if (hval == lastHash && !sizeChanged && texW == w && texH == h) {
+        BOOL resizeTexture = !texture || texW != w || texH != h;
+        BOOL uploadFrame = resizeTexture || hval != lastHash;
+        if (!uploadFrame && CGSizeEqualToSize(dsize, lastDrawableSize)) {
+            [self backOffWhenIdle];
             os_unfair_lock_unlock(&lock);
             return;
         }
-
-        if (!texture || texW != w || texH != h) {
-            MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
-                                                                                          width:w
-                                                                                         height:h
-                                                                                      mipmapped:NO];
-            td.usage = MTLTextureUsageShaderRead;
-            texture = [device newTextureWithDescriptor:td];
-            texW = w;
-            texH = h;
-        }
-
-        [texture replaceRegion:MTLRegionMake2D(0, 0, w, h)
-                   mipmapLevel:0
-                     withBytes:px
-                   bytesPerRow:stride];
 
         id<CAMetalDrawable> drawable = [curLayer nextDrawable];
         if (!drawable) {
             os_unfair_lock_unlock(&lock);
             return;
+        }
+
+        if (resizeTexture) {
+            MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+                                                                                          width:w
+                                                                                         height:h
+                                                                                      mipmapped:NO];
+            td.usage = MTLTextureUsageShaderRead;
+            id<MTLTexture> newTexture = [device newTextureWithDescriptor:td];
+            if (!newTexture) {
+                os_unfair_lock_unlock(&lock);
+                return;
+            }
+            texture = newTexture;
+            texW = w;
+            texH = h;
+        }
+
+        if (uploadFrame) {
+            [texture replaceRegion:MTLRegionMake2D(0, 0, w, h)
+                       mipmapLevel:0
+                         withBytes:px
+                       bytesPerRow:stride];
         }
 
         float dstAspect = (float)(dsize.width / dsize.height);
@@ -196,6 +230,8 @@ static uint64_t quick_frame_hash(const uint8_t *px, uint32_t w, uint32_t h, uint
 
         lastHash = hval;
         lastDrawableSize = dsize;
+        lastFrameTime = CACurrentMediaTime();
+        [self setTimerRate:60];
         atomic_fetch_add_explicit(&framesPresented, 1, memory_order_relaxed);
         os_unfair_lock_unlock(&lock);
     }

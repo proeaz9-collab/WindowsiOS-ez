@@ -43,3 +43,9 @@ The Linux host suite passed 23 tests and skipped 8. The progress checkpoint test
 Picker imports try an APFS clone before reserving space for a byte-for-byte copy. A clone gives validation a private snapshot without reading the entire ISO into the importer. For other files, the copy streams through one-mebibyte chunks and drains each chunk's Foundation autorelease pool on Apple platforms. Both routes validate the stored length and the existing ISO checks before publishing. Retesting the Chrome-to-Files import on a physical iPad is pending.
 
 The Linux host suite passed 23 tests and skipped 8. A separate fallback-copy check copied a one-gibibyte file byte for byte with a peak process RSS of 19,844 KiB on Linux. Xcode 27.2 built and verified the unsigned device IPA in [GitHub Actions run 47563200171](https://github.com/proeaz9-collab/WindowsiOS-ez/actions/runs/47563200171). The APFS clone and the reported Chrome import still need physical iPad validation.
+
+## Runtime performance for installed Windows
+
+The dispatcher coalesces concurrent JIT-cache reset requests from virtual CPUs. This change follows [the ibuhs/WindowsiOS v1.16 dispatch implementation](https://github.com/ibuhs/WindowsiOS/blob/2ab92f8232da0d568c48fc33663a865fa51eca2e/core/dispatch.c). The iOS presenter polls up to 60 times per second when active and 30 when the frame has been idle for one second. It reuses the existing texture for host-only resizing and waits for a drawable before uploading. The installed guest and saved VM settings are eligible for the same RAMFB path.
+
+Roblox Studio still needs guest graphics support. The upstream experimental MetalGPU branch documented black native scanouts on physical iPad hardware. It has no confirmed Studio viewport or Play test. This build keeps RAMFB and does not install an experimental Windows GPU driver.
